@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -78,7 +79,11 @@ func (m Model) header() string {
 	}
 	chips = append(chips, chipSt.Render(n))
 	if m.sel > 0 {
-		chips = append(chips, chipProv.Render(i18n.T("header.provider")+" "+m.names[m.sel-1]))
+		label := i18n.T("header.provider") + " " + m.names[m.sel-1]
+		if m.file != "" {
+			label += " · " + clean(filepath.Base(m.file))
+		}
+		chips = append(chips, chipProv.Render(label))
 	}
 	if m.levelIdx > 0 {
 		chips = append(chips, chipLevel.Render(i18n.T("header.level")+" "+levelPresets()[m.levelIdx].label))
@@ -119,6 +124,9 @@ func (m Model) footer() string {
 	case m.loadErr != nil:
 		return errStyle.Render(i18n.T("footer.search") + " " + m.loadErr.Error())
 	}
+	if m.fileErr != nil {
+		return errStyle.Render("✗ " + clean(m.fileErr.Error()))
+	}
 	// Première erreur de provider pertinente.
 	for _, n := range m.names {
 		if m.sel > 0 && m.names[m.sel-1] != n {
@@ -148,6 +156,9 @@ func (m Model) hints() string {
 	case modeStats, modeHelp:
 		return i18n.T("hints.back")
 	}
+	if m.tabs() != nil {
+		return i18n.T("hints.tabs") + " · " + i18n.T("hints.default")
+	}
 	return i18n.T("hints.default")
 }
 
@@ -171,7 +182,11 @@ func (m Model) logAndSide(h int) []string {
 	if m.queryStr != "" {
 		ttl += " · " + m.queryStr
 	}
-	logPanel := panel(ttl, m.logLines(logW-2, h-2), logW, h, lc)
+	lines := m.logLines(logW-2, h-2-m.tabsH())
+	if m.tabsH() > 0 {
+		lines = append([]string{m.tabBar(logW - 2)}, lines...)
+	}
+	logPanel := panel(ttl, lines, logW, h, lc)
 	if side == nil {
 		return logPanel
 	}
@@ -191,6 +206,9 @@ func (m Model) logLines(w, h int) []string {
 			if m.noneFollowed() {
 				msg = i18n.T("empty.nofollow")
 			}
+		}
+		if m.fileLoading {
+			msg = i18n.T("empty.loading")
 		}
 		out[0] = dim.Render(" " + msg)
 		return out
@@ -379,6 +397,7 @@ func helpLines() []string {
 		"  g / G          " + t("help.topbottom"),
 		"  enter          " + t("help.enter"),
 		"  tab            " + t("help.tab"),
+		"  ←/→ [ ]        " + t("help.files"),
 		"  /              " + t("help.search"),
 		"  l              " + t("help.level"),
 		"  r              " + t("help.refresh"),

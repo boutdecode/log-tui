@@ -35,10 +35,12 @@ var fr = map[string]string{
 	"hints.config":       "ctrl+s: enregistrer et appliquer · esc: fermer",
 	"hints.back":         "esc: retour",
 	"hints.default":      "/ chercher · tab providers · enter détail · l niveau · f suivre · r rafraîchir · p suivre/pause · s stats · c config · ? aide · q quitter",
+	"hints.tabs":         "←→ fichier",
 	"search.placeholder": `texte  "phrase"  -exclu  level:error  provider:api  since:1h  user.id:42`,
 
 	// États vides et sidebar
 	"empty.none":       "aucune entrée",
+	"empty.loading":    "chargement du fichier…",
 	"empty.waiting":    "en attente des premiers logs…",
 	"empty.nofollow":   "aucun provider suivi : choisissez-en un (tab, ↑/↓) puis p pour démarrer son suivi",
 	"side.all":         "tous",
@@ -55,6 +57,7 @@ var fr = map[string]string{
 	"help.topbottom":  "début / fin        f          suivre les nouveaux logs",
 	"help.enter":      "détail (JSON décodé, ←/→ entrée suivante)",
 	"help.tab":        "focus liste des providers (↑/↓ pour filtrer)",
+	"help.files":      "changer d'onglet de fichier (chemins à joker ou datés)",
 	"help.search":     "rechercher         esc        effacer le filtre",
 	"help.level":      "filtre de niveau (tous → ≥error → ≥warn → ≥info)",
 	"help.refresh":    "rafraîchir tout    p          suivre / mettre en pause (provider sélectionné)",

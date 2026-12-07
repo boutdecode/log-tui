@@ -21,6 +21,34 @@ func Has(s string) bool {
 // HasGlob indique si s contient un caractère joker (*, ?, [).
 func HasGlob(s string) bool { return strings.ContainsAny(s, "*?[") }
 
+// Glob transforme les directives de date en jokers de chiffres : le motif
+// obtenu correspond aux fichiers de toutes les dates.
+func Glob(pattern string) string {
+	digits := func(n int) string { return strings.Repeat("[0-9]", n) }
+	var b strings.Builder
+	for i := 0; i < len(pattern); i++ {
+		if pattern[i] != '%' || i+1 >= len(pattern) {
+			b.WriteByte(pattern[i])
+			continue
+		}
+		i++
+		switch pattern[i] {
+		case 'Y':
+			b.WriteString(digits(4))
+		case 'j':
+			b.WriteString(digits(3))
+		case 'y', 'm', 'd', 'H':
+			b.WriteString(digits(2))
+		case '%':
+			b.WriteByte('%')
+		default:
+			b.WriteByte('%')
+			b.WriteByte(pattern[i])
+		}
+	}
+	return b.String()
+}
+
 // Check valide le motif.
 func Check(pattern string) error {
 	_, err := expand(pattern, time.Time{})

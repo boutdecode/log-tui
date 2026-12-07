@@ -35,10 +35,12 @@ var en = map[string]string{
 	"hints.config":       "ctrl+s: save and apply · esc: close",
 	"hints.back":         "esc: back",
 	"hints.default":      "/ search · tab providers · enter detail · l level · f follow · r refresh · p follow/pause · s stats · c config · ? help · q quit",
+	"hints.tabs":         "←→ file",
 	"search.placeholder": `text  "phrase"  -excl  level:error  provider:api  since:1h  user.id:42`,
 
 	// Empty states and sidebar
 	"empty.none":       "no entries",
+	"empty.loading":    "loading file…",
 	"empty.waiting":    "waiting for the first logs…",
 	"empty.nofollow":   "no provider followed: pick one (tab, ↑/↓) then press p to start following it",
 	"side.all":         "all",
@@ -55,6 +57,7 @@ var en = map[string]string{
 	"help.topbottom":  "top / bottom       f          follow new logs",
 	"help.enter":      "detail (decoded JSON, ←/→ next entry)",
 	"help.tab":        "focus the providers list (↑/↓ to filter)",
+	"help.files":      "switch file tab (wildcard or dated paths)",
 	"help.search":     "search             esc        clear the filter",
 	"help.level":      "level filter (all → ≥error → ≥warn → ≥info)",
 	"help.refresh":    "refresh all        p          follow / pause (selected provider)",

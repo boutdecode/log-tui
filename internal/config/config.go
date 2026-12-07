@@ -34,6 +34,8 @@ type Provider struct {
 
 	// sftp / local. Peut contenir des directives de date (%Y %m %d %H %j), ex. prod-%Y-%m-%d.log
 	Path string `yaml:"path"`
+	// Nombre maximal de fichiers proposés en onglets (jokers / dates). Défaut 10.
+	MaxFiles int `yaml:"max_files"`
 	// Fuseau horaire utilisé pour résoudre les dates du chemin (défaut : local), ex. Europe/Paris.
 	Timezone string `yaml:"timezone"`
 	// ssh
@@ -49,6 +51,9 @@ type Provider struct {
 	// Octets lus à la première récupération (sftp/local/http). Défaut 1 MiB.
 	InitialBytes int64 `yaml:"initial_bytes"`
 }
+
+// DefaultMaxFiles est la valeur par défaut de max_files.
+const DefaultMaxFiles = 10
 
 // Config est la configuration racine.
 type Config struct {
@@ -217,6 +222,9 @@ func (c *Config) normalize() error {
 		}
 		if p.InitialBytes <= 0 {
 			p.InitialBytes = 1 << 20
+		}
+		if p.MaxFiles <= 0 {
+			p.MaxFiles = DefaultMaxFiles
 		}
 		p.Password = os.ExpandEnv(p.Password)
 		p.Passphrase = os.ExpandEnv(p.Passphrase)

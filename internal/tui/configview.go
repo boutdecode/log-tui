@@ -79,6 +79,8 @@ func (m Model) saveConfig() (tea.Model, tea.Cmd) {
 	m.status = map[string]*pstatus{}
 	m.counts = map[string]int{}
 	m.sel, m.side = 0, false
+	m.files = map[string][]string{}
+	m.resetTab()
 	m.nt.reset() // nouveaux providers : leur historique ne doit pas notifier
 
 	cmds := []tea.Cmd{m.load()}

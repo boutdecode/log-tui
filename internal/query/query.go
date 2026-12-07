@@ -30,6 +30,7 @@ type Query struct {
 	Not      []string
 	Levels   []string
 	Provider string
+	File     string // fichier d'origine (onglet actif), hors langage de recherche
 	Since    time.Duration
 	Fields   []Field
 }
@@ -129,6 +130,10 @@ func (q Query) Where(now time.Time) (string, []any) {
 		conds = append(conds, "provider = ?")
 		args = append(args, q.Provider)
 	}
+	if q.File != "" {
+		conds = append(conds, "file = ?")
+		args = append(args, q.File)
+	}
 	if len(q.Levels) > 0 {
 		conds = append(conds, "level IN ("+strings.TrimSuffix(strings.Repeat("?,", len(q.Levels)), ",")+")")
 		for _, l := range q.Levels {
@@ -159,7 +164,7 @@ func (q Query) Where(now time.Time) (string, []any) {
 // Empty indique qu'aucun filtre n'est défini.
 func (q Query) Empty() bool {
 	return len(q.Terms) == 0 && len(q.Not) == 0 && len(q.Levels) == 0 &&
-		q.Provider == "" && q.Since == 0 && len(q.Fields) == 0
+		q.Provider == "" && q.File == "" && q.Since == 0 && len(q.Fields) == 0
 }
 
 func termCond(t string) (string, any) {

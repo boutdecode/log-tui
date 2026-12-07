@@ -11,6 +11,7 @@ The interface is available in **English** and **French**.
 - **Providers**: `local`, `sftp`, `ssh` (run a command and keep only new lines) and `http` (Range requests when supported).
 - **Incremental reads**: SFTP and local providers only read new bytes; rotation (truncation / new file) is detected.
 - **Dated paths and globs**: `%Y %y %m %d %H %j` in paths (e.g. `/var/log/api/prod-%Y-%m-%d.log`) and wildcards (the most recently modified match is followed). Per-provider `timezone`.
+- **File tabs**: when a dated or wildcard path matches several files, select the provider to get one tab per file (the `max_files` most recently modified, default 10, ordered by name, descending). A file is read when its tab is opened, then refreshed while it stays on screen. With `retention`, files last modified before that window get no tab.
 - **SSH**: `~/.ssh/config` aliases, key, ssh-agent, password, passphrase, `known_hosts`. `${VAR}` expansion in secrets, headers and paths.
 - **SQLite store** with optional `retention` (purge of old entries). Pure Go, no cgo.
 - **Detail view** with automatic format detection: JSON, Monolog/Laravel, nginx/Apache access logs, syslog, logfmt. Embedded JSON is pretty-printed.
@@ -120,6 +121,7 @@ The default `interval` is 30s. A fully commented example is generated on first r
 | `f`                | Follow new logs                                     |
 | `enter`            | Entry detail (`←/→` previous/next entry)            |
 | `tab`              | Focus the providers list                            |
+| `←/→`, `[` `]`     | Previous / next file tab                            |
 | `/`                | Search                                              |
 | `esc`              | Clear filter / go back                              |
 | `l`                | Level filter (all → ≥error → ≥warn → ≥info)         |

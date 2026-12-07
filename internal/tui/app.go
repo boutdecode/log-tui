@@ -102,6 +102,11 @@ type Model struct {
 	sel    int // 0 = tous, i = names[i-1]
 	side   bool
 
+	files       map[string][]string // fichiers par provider (jokers / dates)
+	file        string              // onglet actif ; "" = tous les fichiers
+	fileLoading bool
+	fileErr     error
+
 	rows   []store.Row
 	cursor int
 	top    int
@@ -142,6 +147,7 @@ func New(ctx context.Context, run *scheduler.Runner, st *store.Store, cfgPath st
 		names:  run.Names(),
 		status: map[string]*pstatus{},
 		counts: map[string]int{},
+		files:  map[string][]string{},
 		follow: true,
 		side:   true, // focus initial sur la liste des providers
 		input:  ti,
@@ -173,6 +179,7 @@ func (m Model) effective() query.Query {
 	q := m.q
 	if m.sel > 0 {
 		q.Provider = m.names[m.sel-1]
+		q.File = m.file
 	}
 	if len(q.Levels) == 0 {
 		q.Levels = levelPresets()[m.levelIdx].levels
@@ -237,6 +244,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case scheduler.FetchedMsg:
 		return m.onFetched(msg)
+
+	case scheduler.FileFetchedMsg:
+		return m.onFileFetched(msg)
 
 	case tea.FocusMsg:
 		m.focused = true
@@ -335,6 +345,14 @@ func (m Model) onFetched(msg scheduler.FetchedMsg) (tea.Model, tea.Cmd) {
 	if m.cfg.NotifyEnabled() {
 		p, wait := m.nt.onFetch(msg, m.focused, m.cfg.NotifyCooldown, time.Now())
 		cmds = append(cmds, m.notifyCmd(msg.Name, p, wait))
+	}
+	if msg.Files != nil {
+		m.files[msg.Name] = msg.Files
+		m.clampScroll() // la barre d'onglets peut apparaître
+	}
+	// L'onglet affiché est relu au rythme du provider.
+	if m.file != "" && msg.Gen == s.gen && !s.paused && msg.Err == nil && m.selected() == msg.Name {
+		cmds = append(cmds, m.run.FetchFile(m.runCtx, msg.Name, m.file, m.epoch))
 	}
 	if msg.New > 0 {
 		cmds = append(cmds, m.load())
@@ -448,6 +466,7 @@ func (m Model) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case "up", "k":
 			if m.sel > 0 {
 				m.sel--
+				m.resetTab()
 				m.follow = true
 				return m, m.load()
 			}
@@ -455,6 +474,7 @@ func (m Model) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		case "down", "j":
 			if m.sel < len(m.names) {
 				m.sel++
+				m.resetTab()
 				m.follow = true
 				return m, m.load()
 			}
@@ -470,6 +490,10 @@ func (m Model) onKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case "tab":
 		m.side = m.w >= sideMinWidth
+	case "left", "[":
+		return m, m.switchTab(-1)
+	case "right", "]":
+		return m, m.switchTab(1)
 	case "up", "k":
 		m.moveCursor(-1)
 	case "down", "j":
@@ -530,8 +554,8 @@ func (m *Model) moveCursor(d int) {
 
 func (m Model) bodyH() int { return max(5, m.h-3) }
 
-// listH est le nombre de lignes de log visibles (cadre déduit).
-func (m Model) listH() int { return m.bodyH() - 2 }
+// listH est le nombre de lignes de log visibles (cadre et onglets déduits).
+func (m Model) listH() int { return m.bodyH() - 2 - m.tabsH() }
 
 func (m *Model) clampScroll() {
 	h := m.listH()

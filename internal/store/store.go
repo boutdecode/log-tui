@@ -42,7 +42,8 @@ CREATE TABLE IF NOT EXISTS entries (
 	level    TEXT NOT NULL DEFAULT '',
 	msg      TEXT NOT NULL,
 	raw      TEXT NOT NULL,
-	fields   TEXT
+	fields   TEXT,
+	file     TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS entries_ts ON entries(ts);
 CREATE INDEX IF NOT EXISTS entries_provider_ts ON entries(provider, ts);
@@ -78,7 +79,26 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("init schema: %w", err)
 	}
+	if err := migrate(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
 	return &Store{db: db}, nil
+}
+
+// migrate met à niveau une base créée par une version antérieure.
+func migrate(db *sql.DB) error {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('entries') WHERE name = 'file'`).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		if _, err := db.Exec(`ALTER TABLE entries ADD COLUMN file TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
+	}
+	_, err := db.Exec(`CREATE INDEX IF NOT EXISTS entries_provider_file_ts ON entries(provider, file, ts)`)
+	return err
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -93,7 +113,7 @@ func (s *Store) Insert(provider string, es []parse.Entry) error {
 		return err
 	}
 	defer tx.Rollback()
-	st, err := tx.Prepare(`INSERT INTO entries(provider, ts, level, msg, raw, fields) VALUES (?,?,?,?,?,?)`)
+	st, err := tx.Prepare(`INSERT INTO entries(provider, ts, level, msg, raw, fields, file) VALUES (?,?,?,?,?,?,?)`)
 	if err != nil {
 		return err
 	}
@@ -103,7 +123,7 @@ func (s *Store) Insert(provider string, es []parse.Entry) error {
 		if e.Fields != "" {
 			fields = e.Fields
 		}
-		if _, err := st.Exec(provider, e.TS.UnixMilli(), e.Level, e.Msg, e.Raw, fields); err != nil {
+		if _, err := st.Exec(provider, e.TS.UnixMilli(), e.Level, e.Msg, e.Raw, fields, e.File); err != nil {
 			return err
 		}
 	}

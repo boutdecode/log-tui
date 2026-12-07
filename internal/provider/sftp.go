@@ -2,9 +2,7 @@ package provider
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"github.com/kevin/log-tui/internal/i18n"
 	"io"
 	"sync"
 	"time"
@@ -60,26 +58,45 @@ func (s *SFTP) Close() error {
 }
 
 func (s *SFTP) Fetch(ctx context.Context, st *State) ([]string, error) {
+	loc := s.loc
+	if loc == nil {
+		loc = time.Local
+	}
+	return s.do(ctx, func(src source) ([]string, error) {
+		return fetchDated(s.cfg.Path, loc, time.Now(), s.cfg.InitialBytes, st, src)
+	})
+}
+
+func (s *SFTP) Files(ctx context.Context, st *State, since time.Time) ([]string, error) {
+	return s.do(ctx, func(src source) ([]string, error) {
+		return listFiles(s.cfg.Path, s.cfg.MaxFiles, since, st.File, src)
+	})
+}
+
+func (s *SFTP) FetchFile(ctx context.Context, file string, st *State) ([]string, error) {
+	return s.do(ctx, func(src source) ([]string, error) {
+		return fetchFile(file, s.cfg.InitialBytes, st, src)
+	})
+}
+
+// do exécute fn sur la connexion SFTP, établie au besoin.
+func (s *SFTP) do(ctx context.Context, fn func(source) ([]string, error)) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.connect(ctx); err != nil {
 		return nil, err
 	}
-	lines, err := s.fetch(st)
+	out, err := fn(s.source())
 	if err != nil {
 		// La connexion est peut-être morte : on la recrée au prochain tour.
 		s.reset()
 		return nil, err
 	}
-	return lines, nil
+	return out, nil
 }
 
-func (s *SFTP) fetch(st *State) ([]string, error) {
-	loc := s.loc
-	if loc == nil {
-		loc = time.Local
-	}
-	src := source{
+func (s *SFTP) source() source {
+	return source{
 		open: func(path string) (io.ReaderAt, int64, func() error, error) {
 			f, err := s.cli.Open(path)
 			if err != nil {
@@ -92,26 +109,20 @@ func (s *SFTP) fetch(st *State) ([]string, error) {
 			}
 			return f, fi.Size(), f.Close, nil
 		},
-		newest: func(pattern string) (string, error) {
-			matches, err := s.cli.Glob(pattern)
+		list: func(pattern string) ([]match, error) {
+			paths, err := s.cli.Glob(pattern)
 			if err != nil {
-				return "", err
+				return nil, err
 			}
-			best, bestT := "", time.Time{}
-			for _, m := range matches {
-				fi, err := s.cli.Stat(m)
+			var out []match
+			for _, p := range paths {
+				fi, err := s.cli.Stat(p)
 				if err != nil || fi.IsDir() {
 					continue
 				}
-				if best == "" || fi.ModTime().After(bestT) || (fi.ModTime().Equal(bestT) && m > best) {
-					best, bestT = m, fi.ModTime()
-				}
+				out = append(out, match{p, fi.ModTime()})
 			}
-			if best == "" {
-				return "", errors.New(i18n.T("err.nomatch", pattern))
-			}
-			return best, nil
+			return out, nil
 		},
 	}
-	return fetchDated(s.cfg.Path, loc, time.Now(), s.cfg.InitialBytes, st, src)
 }

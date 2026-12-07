@@ -29,6 +29,8 @@ providers:
   # when the day changes, the end of the old file is read, then the new one is followed.
   # A wildcard is also accepted (e.g. /var/log/api/file-*.log): the most recently modified
   # matching file is followed (can be combined with the date: prod-%Y-%m-%d-*.log).
+  # With a date or a wildcard, tabs (←/→) show the other matching files, each read when its
+  # tab is opened; "max_files" limits how many (default 10).
   # "timezone: Europe/Paris" sets the timezone of the date (default: this machine's).
   # - name: api-prod
   #   type: sftp
@@ -42,6 +44,7 @@ providers:
   #   # insecure_host_key: false
   #   path: /var/log/api/prod-%Y-%m-%d.log
   #   # timezone: Europe/Paris
+  #   # max_files: 10
   #   interval: 10s
   #   # follow: true
   #   initial_bytes: 2097152   # first fetch: the last 2 MiB

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"github.com/kevin/log-tui/internal/i18n"
 	"io"
+	"sort"
 	"strings"
 	"time"
 
@@ -26,6 +27,12 @@ type State struct {
 	Head    string           `json:"head,omitempty"`     // empreinte des premiers octets (détection de rotation)
 	Tail    []string         `json:"tail,omitempty"`     // dernières lignes (providers sans offset)
 	NoRange bool             `json:"no_range,omitempty"` // http: le serveur ignore Range
+
+	// PrevFile et PrevN décrivent la dernière récupération lorsqu'elle a changé
+	// de fichier : les PrevN premières lignes viennent de PrevFile, les
+	// suivantes de File. Non persistés.
+	PrevFile string `json:"-"`
+	PrevN    int    `json:"-"`
 }
 
 // Provider récupère de nouvelles lignes depuis une source.
@@ -33,6 +40,18 @@ type Provider interface {
 	// Fetch retourne les lignes apparues depuis le dernier appel et met à jour st.
 	Fetch(ctx context.Context, st *State) ([]string, error)
 	Close() error
+}
+
+// MultiFile est implémentée par les providers dont le chemin peut désigner
+// plusieurs fichiers (jokers, dates).
+type MultiFile interface {
+	// Files liste les fichiers correspondant au motif (les plus récemment
+	// modifiés, hors ceux antérieurs à since, plus le fichier suivi), triés par
+	// nom décroissant pour que leur ordre reste stable.
+	// Retourne nil si le chemin désigne un fichier fixe.
+	Files(ctx context.Context, st *State, since time.Time) ([]string, error)
+	// FetchFile retourne les nouvelles lignes d'un fichier de cette liste.
+	FetchFile(ctx context.Context, file string, st *State) ([]string, error)
 }
 
 // New construit le provider correspondant à la config.
@@ -190,12 +209,124 @@ type opener func(path string) (r io.ReaderAt, size int64, closeFn func() error, 
 // source regroupe les accès à un système de fichiers (local ou distant).
 type source struct {
 	open opener
-	// newest retourne, parmi les fichiers correspondant au motif à jokers,
-	// celui modifié le plus récemment.
-	newest func(pattern string) (string, error)
+	// list retourne les fichiers correspondant au motif à jokers.
+	list func(pattern string) ([]match, error)
 }
 
-const maxKnown = 32
+// match est un fichier correspondant à un motif.
+type match struct {
+	path string
+	mod  time.Time
+}
+
+// sorted retourne les correspondances, de la plus récemment modifiée à la plus ancienne.
+func (s source) sorted(pattern string) ([]match, error) {
+	ms, err := s.list(pattern)
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(ms, func(i, j int) bool {
+		if !ms[i].mod.Equal(ms[j].mod) {
+			return ms[i].mod.After(ms[j].mod)
+		}
+		return ms[i].path > ms[j].path
+	})
+	return ms, nil
+}
+
+// newest retourne le fichier correspondant au motif modifié le plus récemment.
+func (s source) newest(pattern string) (string, error) {
+	ms, err := s.sorted(pattern)
+	if err != nil {
+		return "", err
+	}
+	if len(ms) == 0 {
+		return "", errors.New(i18n.T("err.nomatch", pattern))
+	}
+	return ms[0].path, nil
+}
+
+// listFiles implémente MultiFile.Files.
+func listFiles(pattern string, max int, since time.Time, current string, src source) ([]string, error) {
+	if !datepath.Has(pattern) && !datepath.HasGlob(pattern) {
+		return nil, nil
+	}
+	ms, err := src.sorted(datepath.Glob(pattern))
+	if err != nil {
+		return nil, err
+	}
+	if max <= 0 {
+		max = config.DefaultMaxFiles
+	}
+	out := []string{}
+	hasCurrent := false
+	for _, m := range ms {
+		isCurrent := m.path == current
+		if !isCurrent && m.mod.Before(since) {
+			continue
+		}
+		switch {
+		case len(out) < max:
+			out = append(out, m.path)
+		case isCurrent:
+			out[max-1] = m.path // le fichier suivi a toujours son onglet
+		}
+		hasCurrent = hasCurrent || isCurrent
+		if len(out) == max && (hasCurrent || current == "") {
+			break
+		}
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(out)))
+	return out, nil
+}
+
+// fetchFile implémente MultiFile.FetchFile. La position des fichiers autres que
+// le fichier suivi est rangée dans st.Known : fetchDated la reprend s'il bascule
+// ensuite sur l'un d'eux.
+func fetchFile(path string, initialBytes int64, st *State, src source) ([]string, error) {
+	r, size, closeFn, err := src.open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer closeFn()
+	if path == st.File {
+		return readIncremental(r, size, initialBytes, st)
+	}
+	sub := State{}
+	if off, ok := st.Known[path]; ok {
+		sub.Init, sub.Offset = true, off
+	}
+	lines, err := readIncremental(r, size, initialBytes, &sub)
+	if err != nil {
+		return nil, err
+	}
+	if st.Known == nil {
+		st.Known = map[string]int64{}
+	}
+	st.Known[path] = sub.Offset
+	trimKnown(st.Known, path)
+	return lines, nil
+}
+
+const maxKnown = 256
+
+// trimKnown borne la mémoire des positions, en oubliant les premiers noms dans
+// l'ordre alphabétique (les dates les plus anciennes), jamais keep.
+func trimKnown(known map[string]int64, keep string) {
+	if len(known) <= maxKnown {
+		return
+	}
+	names := make([]string, 0, len(known))
+	for k := range known {
+		if k != keep {
+			names = append(names, k)
+		}
+	}
+	sort.Strings(names)
+	for _, k := range names[:len(known)-maxKnown] {
+		delete(known, k)
+	}
+}
 
 // fetchDated lit un fichier dont le nom peut contenir des directives de date
 // (%Y-%m-%d) et/ou des jokers (*, ?, [..]) : dans ce dernier cas le fichier le
@@ -206,6 +337,7 @@ const maxKnown = 32
 // y revient). Si le nouveau fichier n'existe pas encore, on continue sur
 // l'ancien et on réessaie au tour suivant.
 func fetchDated(pattern string, loc *time.Location, now time.Time, initialBytes int64, st *State, src source) ([]string, error) {
+	st.PrevFile, st.PrevN = "", 0
 	expanded := datepath.Expand(pattern, now.In(loc))
 	glob := datepath.HasGlob(expanded)
 	resolved := expanded
@@ -266,25 +398,22 @@ func fetchDated(pattern string, loc *time.Location, now time.Time, initialBytes 
 	for k, v := range st.Known {
 		known[k] = v
 	}
+	prev := st.File
 	if oldOK {
-		known[st.File] = st.Offset
+		known[prev] = st.Offset
 	}
 	next := State{File: resolved, Known: known}
 	if off, ok := known[resolved]; ok {
 		next.Init, next.Offset = true, off
 		delete(known, resolved)
 	}
-	for k := range known { // borne la taille de la mémoire
-		if len(known) <= maxKnown {
-			break
-		}
-		delete(known, k)
-	}
+	trimKnown(known, prev)
 	*st = next
 	lines, err := readIncremental(nr, nsize, nsize, st)
 	if err != nil {
 		return nil, err
 	}
+	st.PrevFile, st.PrevN = prev, len(old)
 	return append(old, lines...), nil
 }
 

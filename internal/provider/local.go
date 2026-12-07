@@ -2,8 +2,6 @@ package provider
 
 import (
 	"context"
-	"errors"
-	"github.com/kevin/log-tui/internal/i18n"
 	"io"
 	"os"
 	"path/filepath"
@@ -28,28 +26,30 @@ func (l *Local) Fetch(_ context.Context, st *State) ([]string, error) {
 	return fetchDated(l.cfg.Path, loc, time.Now(), l.cfg.InitialBytes, st, localSource)
 }
 
-var localSource = source{open: openLocal, newest: newestLocal}
+func (l *Local) Files(_ context.Context, st *State, since time.Time) ([]string, error) {
+	return listFiles(l.cfg.Path, l.cfg.MaxFiles, since, st.File, localSource)
+}
 
-// newestLocal retourne le fichier correspondant au motif modifié le plus récemment.
-func newestLocal(pattern string) (string, error) {
-	matches, err := filepath.Glob(pattern)
+func (l *Local) FetchFile(_ context.Context, file string, st *State) ([]string, error) {
+	return fetchFile(file, l.cfg.InitialBytes, st, localSource)
+}
+
+var localSource = source{open: openLocal, list: listLocal}
+
+func listLocal(pattern string) ([]match, error) {
+	paths, err := filepath.Glob(pattern)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	best, bestT := "", time.Time{}
-	for _, m := range matches {
-		fi, err := os.Stat(m)
+	var out []match
+	for _, p := range paths {
+		fi, err := os.Stat(p)
 		if err != nil || fi.IsDir() {
 			continue
 		}
-		if best == "" || fi.ModTime().After(bestT) || (fi.ModTime().Equal(bestT) && m > best) {
-			best, bestT = m, fi.ModTime()
-		}
+		out = append(out, match{p, fi.ModTime()})
 	}
-	if best == "" {
-		return "", errors.New(i18n.T("err.nomatch", pattern))
-	}
-	return best, nil
+	return out, nil
 }
 
 func openLocal(path string) (io.ReaderAt, int64, func() error, error) {

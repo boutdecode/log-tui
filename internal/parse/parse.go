@@ -13,6 +13,7 @@ import (
 
 // Entry est une ligne de log analysée.
 type Entry struct {
+	File   string // fichier d\'origine (sftp/local), vide sinon
 	TS     time.Time
 	Level  string // trace|debug|info|warn|error|fatal ou ""
 	Msg    string

@@ -29,6 +29,8 @@ providers:
   # au changement de jour, la fin de l'ancien fichier est lue puis le nouveau est suivi.
   # Un joker est aussi accepté (ex. /var/log/api/file-*.log) : le fichier correspondant modifié
   # le plus récemment est suivi (combinable avec la date : prod-%Y-%m-%d-*.log).
+  # Avec une date ou un joker, des onglets (←/→) permettent d'afficher les autres fichiers
+  # correspondants, lus à l'ouverture de l'onglet ; "max_files" en limite le nombre (défaut 10).
   # "timezone: Europe/Paris" fixe le fuseau de la date (défaut : celui de ce poste).
   # - name: api-prod
   #   type: sftp
@@ -42,6 +44,7 @@ providers:
   #   # insecure_host_key: false
   #   path: /var/log/api/prod-%Y-%m-%d.log
   #   # timezone: Europe/Paris
+  #   # max_files: 10
   #   interval: 10s
   #   # follow: true
   #   initial_bytes: 2097152   # 1re récupération : les 2 derniers Mo
