@@ -189,7 +189,8 @@ func (r *Runner) fetch(ctx context.Context, e *entry) (result, error) {
 	}
 	lines, err := e.prov.Fetch(ctx, &st)
 	if err != nil {
-		return result{}, err
+		// Les autres fichiers du motif restent consultables.
+		return result{Files: r.files(ctx, e, st)}, err
 	}
 	now := time.Now()
 	es := make([]parse.Entry, 0, len(lines))
@@ -215,14 +216,21 @@ func (r *Runner) fetch(ctx context.Context, e *entry) (result, error) {
 	if r.retention > 0 {
 		_ = r.store.Purge(now.Add(-r.retention))
 	}
-	if mf, ok := e.prov.(provider.MultiFile); ok {
-		var since time.Time
-		if r.retention > 0 {
-			since = now.Add(-r.retention)
-		}
-		// Un échec du listage ne fait pas échouer la récupération : les onglets
-		// restent tels quels.
-		res.Files, _ = mf.Files(ctx, &st, since)
-	}
+	res.Files = r.files(ctx, e, st)
 	return res, nil
+}
+
+// files liste les fichiers à proposer en onglets. Un échec du listage ne fait
+// pas échouer la récupération : nil laisse les onglets tels quels.
+func (r *Runner) files(ctx context.Context, e *entry, st provider.State) []string {
+	mf, ok := e.prov.(provider.MultiFile)
+	if !ok {
+		return nil
+	}
+	var since time.Time
+	if r.retention > 0 {
+		since = time.Now().Add(-r.retention)
+	}
+	files, _ := mf.Files(ctx, &st, since)
+	return files
 }

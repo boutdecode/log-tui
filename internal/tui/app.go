@@ -351,7 +351,7 @@ func (m Model) onFetched(msg scheduler.FetchedMsg) (tea.Model, tea.Cmd) {
 		m.clampScroll() // la barre d'onglets peut apparaître
 	}
 	// L'onglet affiché est relu au rythme du provider.
-	if m.file != "" && msg.Gen == s.gen && !s.paused && msg.Err == nil && m.selected() == msg.Name {
+	if m.file != "" && msg.Gen == s.gen && !s.paused && m.selected() == msg.Name {
 		cmds = append(cmds, m.run.FetchFile(m.runCtx, msg.Name, m.file, m.epoch))
 	}
 	if msg.New > 0 {

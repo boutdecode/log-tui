@@ -105,3 +105,42 @@ func TestTabLabelsAndOverflow(t *testing.T) {
 		t.Fatalf("%q", bar)
 	}
 }
+
+// Le fichier du jour n'existe pas et l'ancien fichier suivi a disparu : la
+// récupération échoue, mais les fichiers présents gardent leurs onglets.
+func TestFileTabsWhenFetchFails(t *testing.T) {
+	dir := t.TempDir()
+	other := filepath.Join(dir, "prod-2000-01-02.log")
+	os.WriteFile(other, []byte("still-here\n"), 0o644)
+
+	cfg, err := config.Parse([]byte("providers:\n  - {name: p, type: local, follow: true, interval: 1ms, path: '" +
+		filepath.Join(dir, "prod-%Y-%m-%d.log") + "'}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	run, err := scheduler.New(cfg, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer run.Close()
+
+	m := New(context.Background(), run, st, "", cfg, Options{})
+	m.sel = 1
+	next, _ := m.Update(run.Fetch(context.Background(), "p", 0)())
+	m = next.(Model)
+	if m.status["p"].err == nil {
+		t.Fatal("erreur attendue")
+	}
+	if want := []string{other}; !reflect.DeepEqual(m.tabs(), want) {
+		t.Fatal("onglets:", m.tabs())
+	}
+	m = drain(m, m.switchTab(1))
+	if len(m.rows) != 1 || m.rows[0].Msg != "still-here" {
+		t.Fatal(m.rows, m.fileErr)
+	}
+}

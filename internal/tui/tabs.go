@@ -29,7 +29,10 @@ func (m Model) tabs() []string {
 		// Le fichier affiché est sorti de la liste : il garde son onglet.
 		return append(slices.Clone(files), m.file)
 	}
-	if len(files) < 2 && m.file == "" {
+	// Un fichier unique n'a un onglet que si le suivi échoue : c'est alors le
+	// seul moyen de l'afficher.
+	failing := m.status[m.selected()] != nil && m.status[m.selected()].err != nil
+	if m.file == "" && (len(files) == 0 || len(files) == 1 && !failing) {
 		return nil
 	}
 	return files
